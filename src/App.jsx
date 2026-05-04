@@ -19,7 +19,7 @@ import {
   HelpCircle,
   Info,
   Calendar,
-  UserMinus // Icono para retiros
+  UserMinus 
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -106,16 +106,15 @@ export default function App() {
   const [showImportModal, setShowImportModal] = useState(false);
   const currentYear = new Date().getFullYear();
 
-  // --- Estado: Perfiles Base (Actualizado con 3 costos) ---
+  // --- Estado: Perfiles Base (Actualizado con Zonas Lima/Provincia) ---
   const [profiles, setProfiles] = useState([
-    { id: 'admin', name: 'Administrativo', costPre: 150, costPer: 150, costRet: 150, frequency: 2 },
-    { id: 'op1', name: 'Personal 1', costPre: 280, costPer: 250, costRet: 200, frequency: 1 },
-    { id: 'op2', name: 'Personal 2', costPre: 450, costPer: 400, costRet: 350, frequency: 1 },
+    { id: 'admin', name: 'Administrativo', frequency: 2, costPreLima: 150, costPerLima: 150, costRetLima: 150, costPreProv: 180, costPerProv: 180, costRetProv: 180 },
+    { id: 'op1', name: 'Personal 1', frequency: 1, costPreLima: 280, costPerLima: 250, costRetLima: 200, costPreProv: 300, costPerProv: 280, costRetProv: 230 },
+    { id: 'op2', name: 'Personal 2', frequency: 1, costPreLima: 450, costPerLima: 400, costRetLima: 350, costPreProv: 480, costPerProv: 430, costRetProv: 380 },
   ]);
 
   // --- Estado: Reglas de Exámenes Adicionales ---
   const [additionalRules, setAdditionalRules] = useState([
-    // --- Personal 1 Rules (Cocina, Salud, Limpieza) ---
     { id: 1, name: 'Parasitológico Simple en Heces', profileId: 'op1', keywords: 'cocina', cost: 0 },
     { id: 2, name: 'Anti-VHA (IgM)', profileId: 'op1', keywords: 'cocina', cost: 0 },
     { id: 3, name: 'Perfil Hepático Completo', profileId: 'op1', keywords: 'cocina,salud', cost: 0 },
@@ -123,55 +122,41 @@ export default function App() {
     { id: 5, name: 'Rx Columna Lumbosacra (F/L)', profileId: 'op1', keywords: 'limpieza,servicios generales,cocina', cost: 0 },
     { id: 6, name: 'Frotis faríngeo', profileId: 'op1', keywords: 'cocina', cost: 0 },
     { id: 7, name: 'BK directo en esputo', profileId: 'op1', keywords: 'cocina', cost: 0 },
-    
-    // --- Personal 2 Rules (Conductores/Operadores) ---
-    { id: 8, name: 'Test de fatiga y somnolencia - Epworth / Cuestionario de evaluación del sueño - Berlin', profileId: 'op2', keywords: 'operador,conductor', cost: 0 },
+    { id: 8, name: 'Test de fatiga y somnolencia - Epworth', profileId: 'op2', keywords: 'operador,conductor', cost: 0 },
     { id: 9, name: 'Psicosensométrico', profileId: 'op2', keywords: 'operador,conductor', cost: 0 },
     { id: 10, name: 'Test de Fobias y Estrés', profileId: 'op2', keywords: 'operador,conductor', cost: 0 },
   ]);
 
   // --- Estado: Nuevos Ingresos ---
   const [newHires, setNewHires] = useState({
-    'admin': 0,
-    'op1': 10,
-    'op2': 0
+    'admin_lima': 0, 'admin_prov': 0,
+    'op1_lima': 10, 'op1_prov': 0,
+    'op2_lima': 0, 'op2_prov': 0
   });
 
-  // --- Estado: Retiros (NUEVO) ---
+  // --- Estado: Retiros ---
   const [retirements, setRetirements] = useState({
-    'admin': 0,
-    'op1': 0,
-    'op2': 0
+    'admin_lima': 0, 'admin_prov': 0,
+    'op1_lima': 0, 'op1_prov': 0,
+    'op2_lima': 0, 'op2_prov': 0
   });
 
   // --- Estado: Trabajadores ---
   const [workers, setWorkers] = useState([
     { 
-      id: 1, 
-      name: 'Juan Conductor', 
-      profileId: 'op2', 
-      lastExamDate: '2025-01-15',
-      docType: 'DNI', docNumber: '10000001', position: 'Conductor de Mina', area: 'Transporte', subArea: 'Ruta', workplace: 'Mina', gender: 'M', birthDate: '1985-05-20', aptitude: 'APTO', clinic: 'SaludTotal'
+      id: 1, name: 'Juan Conductor', profileId: 'op2', lastExamDate: '2025-01-15', docType: 'DNI', docNumber: '10000001', position: 'Conductor de Mina', area: 'Transporte', subArea: 'Ruta', workplace: 'Mina', zona: 'Provincia', gender: 'M', birthDate: '1985-05-20', aptitude: 'APTO', clinic: 'SaludTotal'
     },
     { 
-      id: 2, 
-      name: 'Maria Cocina', 
-      profileId: 'op1', 
-      lastExamDate: '2024-02-10',
-      docType: 'DNI', docNumber: '10000002', position: 'Auxiliar de Cocina', area: 'Servicios', subArea: 'Comedor', workplace: 'Campamento', gender: 'F', birthDate: '1990-08-15', aptitude: 'APTO', clinic: 'SaludTotal'
+      id: 2, name: 'Maria Cocina', profileId: 'op1', lastExamDate: '2024-02-10', docType: 'DNI', docNumber: '10000002', position: 'Auxiliar de Cocina', area: 'Servicios', subArea: 'Comedor', workplace: 'Campamento', zona: 'Provincia', gender: 'F', birthDate: '1990-08-15', aptitude: 'APTO', clinic: 'SaludTotal'
     },
      { 
-      id: 3, 
-      name: 'Pedro Limpieza', 
-      profileId: 'op1', 
-      lastExamDate: '2024-06-20',
-      docType: 'DNI', docNumber: '10000003', position: 'Operario Limpieza', area: 'Servicios', subArea: 'Limpieza', workplace: 'Oficinas', gender: 'M', birthDate: '1992-01-10', aptitude: 'APTO', clinic: 'SaludTotal'
+      id: 3, name: 'Pedro Limpieza', profileId: 'op1', lastExamDate: '2024-06-20', docType: 'DNI', docNumber: '10000003', position: 'Operario Limpieza', area: 'Servicios', subArea: 'Limpieza', workplace: 'Oficinas', zona: 'Lima', gender: 'M', birthDate: '1992-01-10', aptitude: 'APTO', clinic: 'SaludTotal'
     },
   ]);
 
-  // --- Filtros Agregados (status, profileId) ---
+  // --- Filtros Agregados ---
   const [filters, setFilters] = useState({
-    name: '', docNumber: '', position: '', area: '', subArea: '', workplace: '', aptitude: '', clinic: '', status: '', profileId: ''
+    name: '', docNumber: '', position: '', area: '', subArea: '', workplace: '', aptitude: '', clinic: '', status: '', profileId: '', zona: ''
   });
 
   // --- Lógica de Cálculo ---
@@ -198,11 +183,12 @@ export default function App() {
     });
     costByProfile['Adicionales'] = 0;
 
-    // 1. Procesar Trabajadores (Base de Datos = Periódico)
+    // 1. Procesar Trabajadores (Base de Datos = Periódico según Zona)
     workers.forEach(worker => {
       const profile = profiles.find(p => p.id === worker.profileId);
-      // REGLA: Trabajadores existentes usan costo PERIÓDICO
-      const baseCost = profile ? Number(profile.costPer) : 0;
+      const isLima = worker.zona !== 'Provincia';
+      
+      const baseCost = profile ? (isLima ? Number(profile.costPerLima || 0) : Number(profile.costPerProv || 0)) : 0;
       const freq = profile ? profile.frequency : 1;
 
       let additionalCost = 0;
@@ -224,7 +210,6 @@ export default function App() {
       }
 
       const totalWorkerCost = baseCost + additionalCost;
-
       const lastExam = new Date(worker.lastExamDate);
       const hasEMO = worker.lastExamDate && !isNaN(lastExam.getTime()); 
       
@@ -288,35 +273,38 @@ export default function App() {
       });
     });
 
-    // 2. Costos de Nuevos Ingresos (Proyección = Pre-Ocupacional)
+    // 2. Costos de Nuevos Ingresos (Proyección = Pre-Ocupacional según Zona)
     let newHiresCostTotal = 0;
     let newHiresCountTotal = 0;
 
     profiles.forEach(p => {
-        const count = newHires[p.id] || 0;
-        // REGLA: Nuevos ingresos usan costo PRE-OCUPACIONAL
-        const cost = count * Number(p.costPre);
-        newHiresCostTotal += cost;
-        newHiresCountTotal += count;
+        const countLima = newHires[`${p.id}_lima`] || 0;
+        const countProv = newHires[`${p.id}_prov`] || 0;
+        const costLima = countLima * Number(p.costPreLima || 0);
+        const costProv = countProv * Number(p.costPreProv || 0);
         
-        emoCountByProfile[p.name].new += count;
-        emoCountByProfile[p.name].total += count;
+        newHiresCostTotal += (costLima + costProv);
+        newHiresCountTotal += (countLima + countProv);
+        
+        emoCountByProfile[p.name].new += (countLima + countProv);
+        emoCountByProfile[p.name].total += (countLima + countProv);
     });
 
-    // 3. Costos de Retiros (NUEVO - Proyección = Retiro)
-    // 3. Costos de Retiros (NUEVO - Proyección = Retiro)
+    // 3. Costos de Retiros (Proyección = Retiro según Zona)
     let retirementCostTotal = 0;
     let retirementCountTotal = 0;
 
     profiles.forEach(p => {
-        const count = retirements[p.id] || 0;
-        // REGLA: Retiros usan costo RETIRO
-        const cost = count * Number(p.costRet);
-        retirementCostTotal += cost;
-        retirementCountTotal += count;
+        const countLima = retirements[`${p.id}_lima`] || 0;
+        const countProv = retirements[`${p.id}_prov`] || 0;
+        const costLima = countLima * Number(p.costRetLima || 0);
+        const costProv = countProv * Number(p.costRetProv || 0);
         
-        emoCountByProfile[p.name].ret += count;
-        emoCountByProfile[p.name].total += count;
+        retirementCostTotal += (costLima + costProv);
+        retirementCountTotal += (countLima + countProv);
+        
+        emoCountByProfile[p.name].ret += (countLima + countProv);
+        emoCountByProfile[p.name].total += (countLima + countProv);
     });
 
     totalBudget += newHiresCostTotal + retirementCostTotal;
@@ -333,8 +321,8 @@ export default function App() {
         workersWithCost, 
         newHiresCost: newHiresCostTotal,
         newHiresCount: newHiresCountTotal,
-        retirementCost: retirementCostTotal, // Nuevo
-        retirementCount: retirementCountTotal, // Nuevo
+        retirementCost: retirementCostTotal, 
+        retirementCount: retirementCountTotal, 
         stats: {
             vigentes: countVigentes,
             vencidos: countVencidos,
@@ -352,7 +340,7 @@ export default function App() {
     { name: 'Vencidos', value: calculation.stats.vencidos },
     { name: 'Sin EMO', value: calculation.stats.sinEmo },
     { name: 'Nuevos', value: calculation.newHiresCount },
-    { name: 'Retiros', value: calculation.retirementCount } // Añadido
+    { name: 'Retiros', value: calculation.retirementCount }
   ].filter(d => d.value > 0);
 
   const PIE_COLORS = ['#10b981', '#3b82f6', '#ef4444', '#f59e0b', '#8b5cf6', '#64748b'];
@@ -376,6 +364,7 @@ export default function App() {
         area: headers.findIndex(h => h === 'AREA' || h.includes('ÁREA')),
         subArea: headers.findIndex(h => h.includes('SUB')),
         workplace: headers.findIndex(h => h.includes('LUGAR')),
+        zona: headers.findIndex(h => h.includes('ZONA') || h.includes('SEDE') || h.includes('UBICACIÓN')),
         gender: headers.findIndex(h => h.includes('GENERO')),
         birthDate: headers.findIndex(h => h.includes('NAC')),
         aptitude: headers.findIndex(h => h.includes('APTITUD')),
@@ -392,13 +381,10 @@ export default function App() {
         const position = idxMap.position > -1 ? cols[idxMap.position] : '';
         let profileId = '';
         
-        // 1. Prioridad: Columna Duración/Vigencia del Excel
         const durationVal = idxMap.duration > -1 ? cols[idxMap.duration].toLowerCase() : '';
-        
         if (durationVal.includes('2')) {
            profileId = 'admin';
         } else if (durationVal.includes('1')) {
-           // Distinguir Op1 vs Op2 por puesto
            const lowerPos = position.toLowerCase();
            if (lowerPos.includes('conductor') || lowerPos.includes('operador') || lowerPos.includes('chofer') || lowerPos.includes('maquinaria')) {
               profileId = 'op2';
@@ -407,7 +393,6 @@ export default function App() {
            }
         } 
 
-        // 2. Fallback
         if (!profileId) {
             const lowerPos = position.toLowerCase();
             if (lowerPos.includes('administrativo') || lowerPos.includes('analista') || lowerPos.includes('asistente') || lowerPos.includes('jefe') || lowerPos.includes('gerente')) {
@@ -419,6 +404,16 @@ export default function App() {
             }
         }
 
+        // Determinar Zona
+        let zonaVal = idxMap.zona > -1 ? cols[idxMap.zona] : '';
+        if (!zonaVal) {
+           const locStr = `${idxMap.workplace > -1 ? cols[idxMap.workplace] : ''} ${idxMap.clinic > -1 ? cols[idxMap.clinic] : ''}`.toLowerCase();
+           if (locStr.includes('provincia') || locStr.includes('mina') || locStr.includes('campamento')) zonaVal = 'Provincia';
+           else zonaVal = 'Lima';
+        } else {
+           zonaVal = zonaVal.toLowerCase().includes('prov') ? 'Provincia' : 'Lima';
+        }
+
         newWorkers.push({
           id: Date.now() + i,
           name: idxMap.name > -1 ? cols[idxMap.name] : 'Sin Nombre',
@@ -428,6 +423,7 @@ export default function App() {
           area: idxMap.area > -1 ? cols[idxMap.area] : '',
           subArea: idxMap.subArea > -1 ? cols[idxMap.subArea] : '',
           workplace: idxMap.workplace > -1 ? cols[idxMap.workplace] : '',
+          zona: zonaVal,
           gender: idxMap.gender > -1 ? cols[idxMap.gender] : '',
           birthDate: idxMap.birthDate > -1 ? parseDate(cols[idxMap.birthDate]) : '',
           lastExamDate: idxMap.lastExam > -1 ? parseDate(cols[idxMap.lastExam]) : '',
@@ -531,9 +527,7 @@ export default function App() {
       return [...new Set(values)].sort();
     };
 
-    // Actualizado: Incluye filtros de Estado y Perfil
     const filteredWorkers = workers.filter(w => {
-      // Búsqueda en Estado calculado
       const workerStatus = calculation.workersWithCost.find(wc => wc.id === w.id)?.status || '';
       
       const matchesText = (field, filter) => (w[field] || '').toLowerCase().includes(filter.toLowerCase());
@@ -548,16 +542,16 @@ export default function App() {
         matchesSelect('workplace', filters.workplace) &&
         matchesSelect('clinic', filters.clinic) &&
         (filters.status === '' || workerStatus === filters.status) &&
-        (filters.profileId === '' || w.profileId === filters.profileId)
+        (filters.profileId === '' || w.profileId === filters.profileId) &&
+        (filters.zona === '' || w.zona === filters.zona)
       );
     });
 
     const handleFilterChange = (field, value) => setFilters(prev => ({ ...prev, [field]: value }));
 
-    // Helper para opciones de Estado
     const statusOptions = ['Vigente', 'Vencido', 'Sin EMO', 'Programar EMO'].map(s => ({ value: s, label: s }));
-    // Helper para opciones de Perfil
     const profileOptions = profiles.map(p => ({ value: p.id, label: p.name }));
+    const zonaOptions = [{value: 'Lima', label: 'Lima'}, {value: 'Provincia', label: 'Provincia'}];
 
     const renderFilterHeader = ({ label, field, width = "w-32", type = "text", customOptions = null }) => {
       const options = customOptions ? customOptions : (type === 'select' ? getOptions(field) : []);
@@ -612,7 +606,6 @@ export default function App() {
           </div>
         </Card>
 
-        {/* CONTENEDOR CON SCROLL INTELIGENTE */}
         <Card className="flex-1 flex flex-col overflow-hidden border-0 shadow-none">
           <div className="overflow-auto flex-1 max-h-[calc(100vh-280px)] border border-slate-200 rounded-lg bg-white relative">
             <table className="w-full text-sm text-left border-collapse">
@@ -624,9 +617,10 @@ export default function App() {
                   {renderFilterHeader({ label: "Puesto", field: "position", width: "w-40", type: "select" })}
                   {renderFilterHeader({ label: "Área", field: "area", width: "w-32", type: "select" })}
                   {renderFilterHeader({ label: "Lugar", field: "workplace", width: "w-24", type: "select" })}
+                  {/* Nueva cabecera de Zona */}
+                  {renderFilterHeader({ label: "Zona", field: "zona", width: "w-24", type: "select", customOptions: zonaOptions })}
                   {renderFilterHeader({ label: "Última EMO", field: "lastExamDate", width: "w-32", type: "text" })}
                   
-                  {/* Nuevos Filtros en Cabecera */}
                   {renderFilterHeader({ label: "Estado", field: "status", width: "w-32", type: "select", customOptions: statusOptions })}
                   {renderFilterHeader({ label: "Perfil", field: "profileId", width: "w-32", type: "select", customOptions: profileOptions })}
                   
@@ -651,6 +645,19 @@ export default function App() {
                     <td className="px-4 py-2 text-slate-600 whitespace-nowrap">{worker.position}</td>
                     <td className="px-4 py-2 text-slate-500">{worker.area}</td>
                     <td className="px-4 py-2 text-slate-500">{worker.workplace}</td>
+                    <td className="px-4 py-2">
+                       <select 
+                          className="text-xs border border-slate-200 rounded p-1 w-full bg-white font-medium"
+                          value={worker.zona || 'Lima'}
+                          onChange={(e) => {
+                            const newWorkers = workers.map(w => w.id === worker.id ? {...w, zona: e.target.value} : w);
+                            setWorkers(newWorkers);
+                          }}
+                       >
+                         <option value="Lima">Lima</option>
+                         <option value="Provincia">Provincia</option>
+                       </select>
+                    </td>
                     <td className="px-4 py-2 font-mono text-xs whitespace-nowrap">
                        {worker.lastExamDate}
                     </td>
@@ -695,12 +702,11 @@ export default function App() {
 
   const renderDashboardView = () => (
     <div className="space-y-6 animate-fade-in">
-       {/* Bloque Financiero */}
        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card className="p-6 border-l-4 border-l-blue-600">
           <div className="text-sm text-slate-500 font-medium uppercase flex items-center">
             Presupuesto Total
-            <InfoTooltip text="Suma total de: Trabajadores que les toca examen este año + Exámenes adicionales + Proyección de nuevos ingresos." />
+            <InfoTooltip text="Suma total de: Trabajadores que les toca examen este año + Exámenes adicionales + Proyección de nuevos ingresos y retiros." />
           </div>
           <h2 className="text-3xl font-bold text-slate-800">S/ {calculation.totalBudget.toLocaleString()}</h2>
         </Card>
@@ -733,7 +739,6 @@ export default function App() {
         </Card>
       </div>
 
-      {/* Bloque Estado de Vigilancia - AHORA CON 4 COLUMNAS */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
          <Card className="p-4 flex items-center gap-3 border-l-4 border-l-green-500">
            <div className="bg-green-100 p-2 rounded-full text-green-600"><CheckCircle size={20} /></div>
@@ -843,38 +848,32 @@ export default function App() {
   const renderProfilesView = () => (
     <div className="space-y-6 animate-fade-in">
        <Card className="p-6">
-        <h3 className="text-lg font-bold text-slate-800 mb-4">Perfiles Base (Configuración de Costos)</h3>
-        <p className="text-sm text-slate-500 mb-6">Configura los costos diferenciados para cada tipo de examen y perfil.</p>
+        <h3 className="text-lg font-bold text-slate-800 mb-4">Perfiles Base (Configuración de Costos por Zona)</h3>
+        <p className="text-sm text-slate-500 mb-6">Configura los costos diferenciados para cada tipo de examen, separando los precios de Lima y Provincia.</p>
+        
         <div className="grid gap-6">
-          <div className="hidden md:flex font-bold text-xs text-slate-500 uppercase border-b pb-2 gap-4 px-4">
-            <div className="flex-1">Perfil</div>
-            <div className="w-24 text-right">Pre-Ocup.</div>
-            <div className="w-24 text-right">Periódico</div>
-            <div className="w-24 text-right">Retiro</div>
-            <div className="w-32 text-center">Frecuencia (años)</div>
-          </div>
           {profiles.map((profile, index) => (
-            <div key={profile.id} className="flex flex-col md:flex-row items-center gap-4 p-4 border rounded-lg bg-slate-50">
-              <div className="flex-1 w-full"><Input label="Perfil" value={profile.name} onChange={(e) => {const n = [...profiles]; n[index].name=e.target.value; setProfiles(n)}}/></div>
-              
-              <div className="w-full md:w-24">
-                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Pre-Ocup.</label>
-                <Input type="number" className="text-right" value={profile.costPre} onChange={(e) => {const n = [...profiles]; n[index].costPre=Number(e.target.value); setProfiles(n)}}/>
+            <div key={profile.id} className="flex flex-col gap-4 p-4 border rounded-lg bg-slate-50">
+              {/* Información General del Perfil */}
+              <div className="flex flex-col md:flex-row items-center gap-4">
+                <div className="flex-1 w-full"><Input label="Perfil" value={profile.name} onChange={(e) => {const n = [...profiles]; n[index].name=e.target.value; setProfiles(n)}}/></div>
+                <div className="w-full md:w-48"><Select label="Frecuencia" value={profile.frequency} options={[{value:1, label:'Anual'}, {value:2, label:'Bianual'}]} onChange={(e) => {const n = [...profiles]; n[index].frequency=Number(e.target.value); setProfiles(n)}}/></div>
               </div>
               
-              <div className="w-full md:w-24">
-                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Periódico</label>
-                <Input type="number" className="text-right" value={profile.costPer} onChange={(e) => {const n = [...profiles]; n[index].costPer=Number(e.target.value); setProfiles(n)}}/>
+              {/* Fila de Costos - LIMA */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end bg-white p-3 rounded border border-blue-100">
+                <div className="font-bold text-sm text-blue-700 flex items-center h-full">Sede: LIMA</div>
+                <Input label="Pre-Ocupacional" type="number" value={profile.costPreLima} onChange={(e) => {const n = [...profiles]; n[index].costPreLima=Number(e.target.value); setProfiles(n)}}/>
+                <Input label="Periódico" type="number" value={profile.costPerLima} onChange={(e) => {const n = [...profiles]; n[index].costPerLima=Number(e.target.value); setProfiles(n)}}/>
+                <Input label="Retiro" type="number" value={profile.costRetLima} onChange={(e) => {const n = [...profiles]; n[index].costRetLima=Number(e.target.value); setProfiles(n)}}/>
               </div>
 
-              <div className="w-full md:w-24">
-                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Retiro</label>
-                <Input type="number" className="text-right" value={profile.costRet} onChange={(e) => {const n = [...profiles]; n[index].costRet=Number(e.target.value); setProfiles(n)}}/>
-              </div>
-
-              <div className="w-full md:w-32">
-                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Frecuencia</label>
-                <Select value={profile.frequency} options={[{value:1, label:'Anual'}, {value:2, label:'Bianual'}]} onChange={(e) => {const n = [...profiles]; n[index].frequency=Number(e.target.value); setProfiles(n)}}/>
+              {/* Fila de Costos - PROVINCIA */}
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end bg-white p-3 rounded border border-amber-100">
+                <div className="font-bold text-sm text-amber-700 flex items-center h-full">Sede: PROVINCIA</div>
+                <Input label="Pre-Ocupacional" type="number" value={profile.costPreProv} onChange={(e) => {const n = [...profiles]; n[index].costPreProv=Number(e.target.value); setProfiles(n)}}/>
+                <Input label="Periódico" type="number" value={profile.costPerProv} onChange={(e) => {const n = [...profiles]; n[index].costPerProv=Number(e.target.value); setProfiles(n)}}/>
+                <Input label="Retiro" type="number" value={profile.costRetProv} onChange={(e) => {const n = [...profiles]; n[index].costRetProv=Number(e.target.value); setProfiles(n)}}/>
               </div>
             </div>
           ))}
@@ -883,37 +882,28 @@ export default function App() {
 
        <Card className="p-6">
         <h3 className="text-lg font-bold text-slate-800 mb-4">Proyección de Nuevos Ingresos</h3>
-        <p className="text-sm text-slate-500 mb-4">Ingresa la cantidad estimada de personas nuevas. Se usará automáticamente el costo <strong>Pre-Ocupacional</strong>.</p>
+        <p className="text-sm text-slate-500 mb-4">Ingresa la cantidad de personas nuevas. Se usará el costo <strong>Pre-Ocupacional</strong> de la zona que elijas.</p>
         
-        {/* NUEVA NOTA ACLARATORIA */}
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 flex gap-3 text-xs text-blue-800">
-          <Info size={16} className="flex-shrink-0 mt-0.5" />
-          <div>
-            <strong>Nota importante:</strong> Este cálculo multiplica la cantidad de personas por el <strong>costo Pre-Ocupacional</strong> del perfil base.
-            Los exámenes de la pestaña "Adicionales" <strong>NO se suman automáticamente aquí</strong> (porque dependen del puesto específico).
-            Si un perfil (ej. Personal 2) siempre requiere adicionales fijos (ej. para conductores), te recomendamos sumar esos costos al precio base Pre-Ocupacional en la tabla de arriba.
-          </div>
-        </div>
-
         <div className="grid gap-4">
-           <div className="flex font-bold text-xs text-slate-500 uppercase border-b pb-2">
+           <div className="hidden md:flex font-bold text-xs text-slate-500 uppercase border-b pb-2 gap-4">
               <div className="flex-1">Perfil</div>
-              <div className="w-32 text-right">Costo (Pre)</div>
-              <div className="w-32 text-center pl-4">Cantidad Est.</div>
+              <div className="w-48 text-center bg-blue-50 rounded px-2 text-blue-700">LIMA</div>
+              <div className="w-48 text-center bg-amber-50 rounded px-2 text-amber-700">PROVINCIA</div>
            </div>
            {profiles.map(p => (
-             <div key={p.id} className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded">
-                <div className="flex-1 font-medium text-slate-700">{p.name}</div>
-                <div className="w-32 text-right text-sm text-slate-600 font-mono">S/ {p.costPre}</div>
-                <div className="w-32">
-                   <Input 
-                      type="number" 
-                      min="0"
-                      placeholder="0"
-                      className="text-center"
-                      value={newHires[p.id] || ''}
-                      onChange={(e) => setNewHires({...newHires, [p.id]: Number(e.target.value)})}
-                   />
+             <div key={p.id} className="flex flex-col md:flex-row items-center gap-4 py-3 border-b border-slate-50 hover:bg-slate-50">
+                <div className="flex-1 font-medium text-slate-700 w-full">{p.name}</div>
+                
+                {/* Inputs LIMA */}
+                <div className="flex items-center justify-between gap-2 w-full md:w-48 bg-blue-50/50 p-2 rounded">
+                   <span className="text-xs text-slate-500 font-mono">S/ {p.costPreLima}</span>
+                   <div className="w-20"><Input style={{textAlign: 'center'}} type="number" min="0" placeholder="Cant." value={newHires[`${p.id}_lima`] || ''} onChange={(e) => setNewHires({...newHires, [`${p.id}_lima`]: Number(e.target.value)})} /></div>
+                </div>
+
+                {/* Inputs PROVINCIA */}
+                <div className="flex items-center justify-between gap-2 w-full md:w-48 bg-amber-50/50 p-2 rounded">
+                   <span className="text-xs text-slate-500 font-mono">S/ {p.costPreProv}</span>
+                   <div className="w-20"><Input style={{textAlign: 'center'}} type="number" min="0" placeholder="Cant." value={newHires[`${p.id}_prov`] || ''} onChange={(e) => setNewHires({...newHires, [`${p.id}_prov`]: Number(e.target.value)})} /></div>
                 </div>
              </div>
            ))}
@@ -927,30 +917,30 @@ export default function App() {
         </div>
       </Card>
 
-      {/* NUEVA TARJETA DE RETIROS */}
       <Card className="p-6">
         <h3 className="text-lg font-bold text-slate-800 mb-4">Proyección de Exámenes de Retiro</h3>
-        <p className="text-sm text-slate-500 mb-4">Ingresa la cantidad estimada de renuncias/ceses. Se usará el costo <strong>Retiro</strong>.</p>
+        <p className="text-sm text-slate-500 mb-4">Ingresa la cantidad estimada de renuncias/ceses. Se usará el costo <strong>Retiro</strong> de la zona respectiva.</p>
         
         <div className="grid gap-4">
-           <div className="flex font-bold text-xs text-slate-500 uppercase border-b pb-2">
+           <div className="hidden md:flex font-bold text-xs text-slate-500 uppercase border-b pb-2 gap-4">
               <div className="flex-1">Perfil</div>
-              <div className="w-32 text-right">Costo (Ret)</div>
-              <div className="w-32 text-center pl-4">Cantidad Est.</div>
+              <div className="w-48 text-center bg-blue-50 rounded px-2 text-blue-700">LIMA</div>
+              <div className="w-48 text-center bg-amber-50 rounded px-2 text-amber-700">PROVINCIA</div>
            </div>
            {profiles.map(p => (
-             <div key={p.id} className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded">
-                <div className="flex-1 font-medium text-slate-700">{p.name}</div>
-                <div className="w-32 text-right text-sm text-slate-600 font-mono">S/ {p.costRet}</div>
-                <div className="w-32">
-                   <Input 
-                      type="number" 
-                      min="0"
-                      placeholder="0"
-                      className="text-center"
-                      value={retirements[p.id] || ''}
-                      onChange={(e) => setRetirements({...retirements, [p.id]: Number(e.target.value)})}
-                   />
+             <div key={p.id} className="flex flex-col md:flex-row items-center gap-4 py-3 border-b border-slate-50 hover:bg-slate-50">
+                <div className="flex-1 font-medium text-slate-700 w-full">{p.name}</div>
+                
+                {/* Inputs LIMA */}
+                <div className="flex items-center justify-between gap-2 w-full md:w-48 bg-blue-50/50 p-2 rounded">
+                   <span className="text-xs text-slate-500 font-mono">S/ {p.costRetLima}</span>
+                   <div className="w-20"><Input style={{textAlign: 'center'}} type="number" min="0" placeholder="Cant." value={retirements[`${p.id}_lima`] || ''} onChange={(e) => setRetirements({...retirements, [`${p.id}_lima`]: Number(e.target.value)})} /></div>
+                </div>
+
+                {/* Inputs PROVINCIA */}
+                <div className="flex items-center justify-between gap-2 w-full md:w-48 bg-amber-50/50 p-2 rounded">
+                   <span className="text-xs text-slate-500 font-mono">S/ {p.costRetProv}</span>
+                   <div className="w-20"><Input style={{textAlign: 'center'}} type="number" min="0" placeholder="Cant." value={retirements[`${p.id}_prov`] || ''} onChange={(e) => setRetirements({...retirements, [`${p.id}_prov`]: Number(e.target.value)})} /></div>
                 </div>
              </div>
            ))}
