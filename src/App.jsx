@@ -18,7 +18,8 @@ import {
   AlertTriangle,
   HelpCircle,
   Info,
-  Calendar
+  Calendar,
+  UserMinus // Icono para retiros
 } from 'lucide-react';
 import { 
   BarChart, 
@@ -105,11 +106,11 @@ export default function App() {
   const [showImportModal, setShowImportModal] = useState(false);
   const currentYear = new Date().getFullYear();
 
-  // --- Estado: Perfiles Base ---
+  // --- Estado: Perfiles Base (Actualizado con 3 costos) ---
   const [profiles, setProfiles] = useState([
-    { id: 'admin', name: 'Administrativo', cost: 150, frequency: 2 },
-    { id: 'op1', name: 'Personal 1', cost: 280, frequency: 1 },
-    { id: 'op2', name: 'Personal 2', cost: 450, frequency: 1 },
+    { id: 'admin', name: 'Administrativo', costPre: 150, costPer: 150, costRet: 150, frequency: 2 },
+    { id: 'op1', name: 'Personal 1', costPre: 280, costPer: 250, costRet: 200, frequency: 1 },
+    { id: 'op2', name: 'Personal 2', costPre: 450, costPer: 400, costRet: 350, frequency: 1 },
   ]);
 
   // --- Estado: Reglas de Exámenes Adicionales ---
@@ -123,16 +124,23 @@ export default function App() {
     { id: 6, name: 'Frotis faríngeo', profileId: 'op1', keywords: 'cocina', cost: 0 },
     { id: 7, name: 'BK directo en esputo', profileId: 'op1', keywords: 'cocina', cost: 0 },
     
-    // --- Personal 2 Rules (Conductores/Operadores) - ACTUALIZADO ---
+    // --- Personal 2 Rules (Conductores/Operadores) ---
     { id: 8, name: 'Test de fatiga y somnolencia - Epworth / Cuestionario de evaluación del sueño - Berlin', profileId: 'op2', keywords: 'operador,conductor', cost: 0 },
     { id: 9, name: 'Psicosensométrico', profileId: 'op2', keywords: 'operador,conductor', cost: 0 },
     { id: 10, name: 'Test de Fobias y Estrés', profileId: 'op2', keywords: 'operador,conductor', cost: 0 },
   ]);
 
-  // --- Estado: Nuevos Ingresos (Ahora por perfil) ---
+  // --- Estado: Nuevos Ingresos ---
   const [newHires, setNewHires] = useState({
     'admin': 0,
     'op1': 10,
+    'op2': 0
+  });
+
+  // --- Estado: Retiros (NUEVO) ---
+  const [retirements, setRetirements] = useState({
+    'admin': 0,
+    'op1': 0,
     'op2': 0
   });
 
@@ -161,38 +169,42 @@ export default function App() {
     },
   ]);
 
+  // --- Filtros Agregados (status, profileId) ---
   const [filters, setFilters] = useState({
-    name: '', docNumber: '', position: '', area: '', subArea: '', workplace: '', aptitude: '', clinic: ''
+    name: '', docNumber: '', position: '', area: '', subArea: '', workplace: '', aptitude: '', clinic: '', status: '', profileId: ''
   });
 
-  // --- Lógica de Cálculo AJUSTADA A TUS REGLAS ---
+  // --- Lógica de Cálculo ---
   const calculation = useMemo(() => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
     let totalBudget = 0;
-    let dueWorkers = 0; // Trabajadores que generarán costo este año
+    let dueWorkers = 0; 
     let notDueWorkers = 0;
     
-    // Contadores de ESTADO (Dashboard)
     let countVigentes = 0;
     let countVencidos = 0; 
     let countSinEMO = 0;
-    let countPorVencer = 0; // NUEVO: Programar EMO (<= 30 días)
+    let countPorVencer = 0;
     
     let costByProfile = {};
+    let emoCountByProfile = {};
     let workersWithCost = [];
 
-    profiles.forEach(p => costByProfile[p.name] = 0);
+    profiles.forEach(p => {
+      costByProfile[p.name] = 0;
+      emoCountByProfile[p.name] = { due: 0, new: 0, ret: 0, total: 0 };
+    });
     costByProfile['Adicionales'] = 0;
 
-    // 1. Procesar Trabajadores
+    // 1. Procesar Trabajadores (Base de Datos = Periódico)
     workers.forEach(worker => {
       const profile = profiles.find(p => p.id === worker.profileId);
-      const baseCost = profile ? Number(profile.cost) : 0;
+      // REGLA: Trabajadores existentes usan costo PERIÓDICO
+      const baseCost = profile ? Number(profile.costPer) : 0;
       const freq = profile ? profile.frequency : 1;
 
-      // Cálculo de Adicionales
       let additionalCost = 0;
       let appliedRules = [];
 
@@ -202,9 +214,7 @@ export default function App() {
             const keywords = rule.keywords.split(',').map(k => k.trim().toLowerCase());
             const position = (worker.position || '').toLowerCase();
             const area = (worker.area || '').toLowerCase();
-            
             const match = keywords.some(k => position.includes(k) || area.includes(k));
-            
             if (match) {
               additionalCost += Number(rule.cost);
               appliedRules.push(rule.name);
@@ -215,7 +225,6 @@ export default function App() {
 
       const totalWorkerCost = baseCost + additionalCost;
 
-      // --- LÓGICA DE FECHAS PRECISA ---
       const lastExam = new Date(worker.lastExamDate);
       const hasEMO = worker.lastExamDate && !isNaN(lastExam.getTime()); 
       
@@ -230,7 +239,6 @@ export default function App() {
         const expirationDate = new Date(lastExam);
         expirationDate.setFullYear(expirationDate.getFullYear() + freq);
         
-        // Calcular diferencia en días
         const diffTime = expirationDate - today;
         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
         
@@ -239,19 +247,14 @@ export default function App() {
             countVencidos++;
             isBudgetDue = true;
         } else {
-            // Está vigente, pero verificamos si está próximo a vencer (<= 30 días)
             if (diffDays <= 30) {
               statusDetailed = 'Programar EMO';
               countPorVencer++;
-              // Nota: Aunque es "Por Vencer", técnicamente sigue vigente hasta que pase la fecha
-              // pero para efectos visuales lo separamos en el dashboard.
             } else {
               statusDetailed = 'Vigente';
               countVigentes++;
             }
             
-            // Lógica de Presupuesto: 
-            // Si vence ANTES de fin de año, hay que pagar, sea que venza mañana o en diciembre.
             const endOfYear = new Date(currentYear, 11, 31);
             if (expirationDate <= endOfYear) {
                 isBudgetDue = true;
@@ -264,7 +267,11 @@ export default function App() {
       if (isBudgetDue) {
         totalBudget += totalWorkerCost;
         dueWorkers += 1;
-        if (profile) costByProfile[profile.name] += baseCost;
+        if (profile) {
+          costByProfile[profile.name] += baseCost;
+          emoCountByProfile[profile.name].due += 1;
+          emoCountByProfile[profile.name].total += 1;
+        }
         costByProfile['Adicionales'] += additionalCost;
       } else {
         notDueWorkers += 1;
@@ -281,48 +288,74 @@ export default function App() {
       });
     });
 
-    // 2. Costos de Nuevos Ingresos
+    // 2. Costos de Nuevos Ingresos (Proyección = Pre-Ocupacional)
     let newHiresCostTotal = 0;
     let newHiresCountTotal = 0;
 
     profiles.forEach(p => {
         const count = newHires[p.id] || 0;
-        const cost = count * Number(p.cost);
+        // REGLA: Nuevos ingresos usan costo PRE-OCUPACIONAL
+        const cost = count * Number(p.costPre);
         newHiresCostTotal += cost;
         newHiresCountTotal += count;
+        
+        emoCountByProfile[p.name].new += count;
+        emoCountByProfile[p.name].total += count;
     });
 
-    totalBudget += newHiresCostTotal;
+    // 3. Costos de Retiros (NUEVO - Proyección = Retiro)
+    // 3. Costos de Retiros (NUEVO - Proyección = Retiro)
+    let retirementCostTotal = 0;
+    let retirementCountTotal = 0;
+
+    profiles.forEach(p => {
+        const count = retirements[p.id] || 0;
+        // REGLA: Retiros usan costo RETIRO
+        const cost = count * Number(p.costRet);
+        retirementCostTotal += cost;
+        retirementCountTotal += count;
+        
+        emoCountByProfile[p.name].ret += count;
+        emoCountByProfile[p.name].total += count;
+    });
+
+    totalBudget += newHiresCostTotal + retirementCostTotal;
+    
     if (newHiresCountTotal > 0) costByProfile['Nuevos Ingresos'] = newHiresCostTotal;
+    if (retirementCountTotal > 0) costByProfile['Exámenes Retiro'] = retirementCostTotal;
 
     return { 
         totalBudget, 
         dueWorkers, 
         notDueWorkers, 
         costByProfile, 
+        emoCountByProfile,
         workersWithCost, 
         newHiresCost: newHiresCostTotal,
         newHiresCount: newHiresCountTotal,
+        retirementCost: retirementCostTotal, // Nuevo
+        retirementCount: retirementCountTotal, // Nuevo
         stats: {
             vigentes: countVigentes,
             vencidos: countVencidos,
             sinEmo: countSinEMO,
-            porVencer: countPorVencer // Nuevo
+            porVencer: countPorVencer
         }
     };
-  }, [workers, profiles, additionalRules, newHires, currentYear]);
+  }, [workers, profiles, additionalRules, newHires, retirements, currentYear]);
 
   const chartData = Object.keys(calculation.costByProfile).map(key => ({ name: key, costo: calculation.costByProfile[key] }));
   
   const pieData = [
     { name: 'Vigentes', value: calculation.stats.vigentes },
-    { name: 'Programar EMO', value: calculation.stats.porVencer }, // Agregado al gráfico
+    { name: 'Programar EMO', value: calculation.stats.porVencer },
     { name: 'Vencidos', value: calculation.stats.vencidos },
     { name: 'Sin EMO', value: calculation.stats.sinEmo },
-    { name: 'Nuevos', value: calculation.newHiresCount }
+    { name: 'Nuevos', value: calculation.newHiresCount },
+    { name: 'Retiros', value: calculation.retirementCount } // Añadido
   ].filter(d => d.value > 0);
 
-  const PIE_COLORS = ['#10b981', '#3b82f6', '#ef4444', '#f59e0b', '#8b5cf6']; // Añadido azul para Programar EMO
+  const PIE_COLORS = ['#10b981', '#3b82f6', '#ef4444', '#f59e0b', '#8b5cf6', '#64748b'];
 
   // --- Modal Importación ---
   const ImportModal = () => {
@@ -347,6 +380,7 @@ export default function App() {
         birthDate: headers.findIndex(h => h.includes('NAC')),
         aptitude: headers.findIndex(h => h.includes('APTITUD')),
         clinic: headers.findIndex(h => h.includes('CLINICA')),
+        duration: headers.findIndex(h => h.includes('DURACION') || h.includes('VIGENCIA') || h.includes('FRECUENCIA') || h.includes('AÑOS')),
       };
 
       for (let i = 1; i < rows.length; i++) {
@@ -356,9 +390,34 @@ export default function App() {
         if (cols.length < 2) continue;
 
         const position = idxMap.position > -1 ? cols[idxMap.position] : '';
-        let profileId = profiles[0].id;
-        const matchedProfile = profiles.find(p => p.name.toLowerCase().includes(position.toLowerCase()) || position.toLowerCase().includes(p.name.toLowerCase()));
-        if (matchedProfile) profileId = matchedProfile.id;
+        let profileId = '';
+        
+        // 1. Prioridad: Columna Duración/Vigencia del Excel
+        const durationVal = idxMap.duration > -1 ? cols[idxMap.duration].toLowerCase() : '';
+        
+        if (durationVal.includes('2')) {
+           profileId = 'admin';
+        } else if (durationVal.includes('1')) {
+           // Distinguir Op1 vs Op2 por puesto
+           const lowerPos = position.toLowerCase();
+           if (lowerPos.includes('conductor') || lowerPos.includes('operador') || lowerPos.includes('chofer') || lowerPos.includes('maquinaria')) {
+              profileId = 'op2';
+           } else {
+              profileId = 'op1'; 
+           }
+        } 
+
+        // 2. Fallback
+        if (!profileId) {
+            const lowerPos = position.toLowerCase();
+            if (lowerPos.includes('administrativo') || lowerPos.includes('analista') || lowerPos.includes('asistente') || lowerPos.includes('jefe') || lowerPos.includes('gerente')) {
+                profileId = 'admin';
+            } else if (lowerPos.includes('conductor') || lowerPos.includes('operador') || lowerPos.includes('chofer')) {
+                profileId = 'op2';
+            } else {
+                profileId = 'op1'; 
+            }
+        }
 
         newWorkers.push({
           id: Date.now() + i,
@@ -388,7 +447,10 @@ export default function App() {
             <h3 className="text-xl font-bold text-slate-800 flex items-center gap-2"><Upload size={24}/> Importar Datos</h3>
             <button onClick={() => setShowImportModal(false)}><X className="text-slate-400 hover:text-slate-600" /></button>
           </div>
-          <textarea className="w-full h-64 border border-slate-300 rounded-lg p-3 font-mono text-xs" placeholder="Pega aquí los datos de tu Excel..." value={textData} onChange={(e) => setTextData(e.target.value)}></textarea>
+          <p className="text-xs text-slate-500 mb-2">
+            Asegúrate de que tu Excel tenga una columna llamada "Duración", "Vigencia" o "Frecuencia" para asignar correctamente Administrativos (2 años) vs Operativos (1 año).
+          </p>
+          <textarea className="w-full h-64 border border-slate-300 rounded-lg p-3 font-mono text-xs" placeholder="Pega aquí los datos de tu Excel (incluyendo encabezados)..." value={textData} onChange={(e) => setTextData(e.target.value)}></textarea>
           <div className="flex justify-end gap-3 mt-4">
             <Button variant="secondary" onClick={() => setShowImportModal(false)}>Cancelar</Button>
             <Button variant="primary" onClick={handleProcessImport}>Procesar</Button>
@@ -427,7 +489,7 @@ export default function App() {
                 <th className="px-4 py-3">Nombre Examen / Pack</th>
                 <th className="px-4 py-3">Aplica a Perfil</th>
                 <th className="px-4 py-3">Palabras Clave (Puesto/Area)</th>
-                <th className="px-4 py-3 w-32">Costo Extra (S/)</th>
+                <th className="px-4 py-3 w-32">Costo Unitario (S/)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -469,7 +531,11 @@ export default function App() {
       return [...new Set(values)].sort();
     };
 
+    // Actualizado: Incluye filtros de Estado y Perfil
     const filteredWorkers = workers.filter(w => {
+      // Búsqueda en Estado calculado
+      const workerStatus = calculation.workersWithCost.find(wc => wc.id === w.id)?.status || '';
+      
       const matchesText = (field, filter) => (w[field] || '').toLowerCase().includes(filter.toLowerCase());
       const matchesSelect = (field, filter) => filter === '' || (w[field] || '') === filter;
 
@@ -480,14 +546,21 @@ export default function App() {
         matchesSelect('position', filters.position) &&
         matchesSelect('area', filters.area) &&
         matchesSelect('workplace', filters.workplace) &&
-        matchesSelect('clinic', filters.clinic)
+        matchesSelect('clinic', filters.clinic) &&
+        (filters.status === '' || workerStatus === filters.status) &&
+        (filters.profileId === '' || w.profileId === filters.profileId)
       );
     });
 
     const handleFilterChange = (field, value) => setFilters(prev => ({ ...prev, [field]: value }));
 
-    const renderFilterHeader = ({ label, field, width = "w-32", type = "text" }) => {
-      const options = type === 'select' ? getOptions(field) : [];
+    // Helper para opciones de Estado
+    const statusOptions = ['Vigente', 'Vencido', 'Sin EMO', 'Programar EMO'].map(s => ({ value: s, label: s }));
+    // Helper para opciones de Perfil
+    const profileOptions = profiles.map(p => ({ value: p.id, label: p.name }));
+
+    const renderFilterHeader = ({ label, field, width = "w-32", type = "text", customOptions = null }) => {
+      const options = customOptions ? customOptions : (type === 'select' ? getOptions(field) : []);
 
       return (
         <th key={field} className={`px-4 py-3 bg-slate-50 text-left align-top min-${width} sticky top-0 z-10 border-b border-slate-200 shadow-sm`}>
@@ -501,9 +574,10 @@ export default function App() {
                   onChange={(e) => handleFilterChange(field, e.target.value)}
                 >
                   <option value="">Todos</option>
-                  {options.map((opt, idx) => (
-                    <option key={idx} value={opt}>{opt}</option>
-                  ))}
+                  {customOptions ? 
+                    customOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>) :
+                    options.map((opt, idx) => <option key={idx} value={opt}>{opt}</option>)
+                  }
                 </select>
               ) : (
                 <div className="relative">
@@ -551,9 +625,11 @@ export default function App() {
                   {renderFilterHeader({ label: "Área", field: "area", width: "w-32", type: "select" })}
                   {renderFilterHeader({ label: "Lugar", field: "workplace", width: "w-24", type: "select" })}
                   {renderFilterHeader({ label: "Última EMO", field: "lastExamDate", width: "w-32", type: "text" })}
-                  <th className="px-4 py-3 bg-slate-50 text-left min-w-[100px] sticky top-0 z-20 border-b">
-                     <span className="text-xs font-bold text-slate-700 uppercase">Perfil</span>
-                  </th>
+                  
+                  {/* Nuevos Filtros en Cabecera */}
+                  {renderFilterHeader({ label: "Estado", field: "status", width: "w-32", type: "select", customOptions: statusOptions })}
+                  {renderFilterHeader({ label: "Perfil", field: "profileId", width: "w-32", type: "select", customOptions: profileOptions })}
+                  
                   <th className="px-4 py-3 bg-slate-50 text-left min-w-[120px] sticky top-0 z-20 border-b">
                      <span className="text-xs font-bold text-slate-700 uppercase">Costo Total</span>
                   </th>
@@ -577,9 +653,12 @@ export default function App() {
                     <td className="px-4 py-2 text-slate-500">{worker.workplace}</td>
                     <td className="px-4 py-2 font-mono text-xs whitespace-nowrap">
                        {worker.lastExamDate}
-                       {worker.status === 'Vencido' && <span className="ml-2 w-2 h-2 inline-block rounded-full bg-red-600" title="Vencido"></span>}
-                       {worker.status === 'Sin EMO' && <span className="ml-2 w-2 h-2 inline-block rounded-full bg-orange-400" title="Sin EMO"></span>}
-                       {worker.status === 'Programar EMO' && <span className="ml-2 w-2 h-2 inline-block rounded-full bg-blue-500" title="Programar EMO (<30d)"></span>}
+                    </td>
+                    <td className="px-4 py-2">
+                       {worker.status === 'Vigente' && <span className="bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1"><CheckCircle size={12}/> Vigente</span>}
+                       {worker.status === 'Vencido' && <span className="bg-red-100 text-red-700 px-2 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1"><AlertTriangle size={12}/> Vencido</span>}
+                       {worker.status === 'Sin EMO' && <span className="bg-orange-100 text-orange-700 px-2 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1"><HelpCircle size={12}/> Sin EMO</span>}
+                       {worker.status === 'Programar EMO' && <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded-full text-xs font-bold inline-flex items-center gap-1"><Clock size={12}/> Programar</span>}
                     </td>
                     <td className="px-4 py-2">
                        <select 
@@ -594,11 +673,7 @@ export default function App() {
                        </select>
                     </td>
                     <td className="px-4 py-2 font-mono text-right font-bold text-slate-700 border-l border-slate-100 bg-slate-50">
-                      {worker.totalCost > 0 ? `S/ ${worker.totalCost}` : (
-                        worker.status === 'Programar EMO' ? 
-                        <span className="text-blue-600 text-xs font-bold">Programar (&lt;30d)</span> : 
-                        <span className="text-green-600 text-xs">Vigente</span>
-                      )}
+                      {worker.totalCost > 0 ? `S/ ${worker.totalCost}` : <span className="text-slate-400 text-xs">-</span>}
                     </td>
                     <td className="px-4 py-2 text-xs text-slate-500">
                       {worker.appliedRules.length > 0 ? (
@@ -640,17 +715,21 @@ export default function App() {
         <Card className="p-6 border-l-4 border-l-emerald-500">
           <div className="text-sm text-slate-500 font-medium uppercase flex items-center">
             Total a Pagar
-            <InfoTooltip text="Cantidad de personas a evaluar: Trabajadores programados para este año + Nuevos ingresos estimados." />
+            <InfoTooltip text="Cantidad de personas a evaluar: Trabajadores programados + Nuevos ingresos + Retiros." />
           </div>
-          <h2 className="text-3xl font-bold text-slate-800">{calculation.dueWorkers + calculation.newHiresCount}</h2>
+          <h2 className="text-3xl font-bold text-slate-800">{calculation.dueWorkers + calculation.newHiresCount + calculation.retirementCount}</h2>
           <p className="text-xs text-slate-400">Exámenes a realizar</p>
         </Card>
         <Card className="p-6 border-l-4 border-l-amber-500">
           <div className="text-sm text-slate-500 font-medium uppercase flex items-center">
-            Nuevos
-            <InfoTooltip text="Presupuesto reservado exclusivamente para los nuevos ingresos proyectados en la pestaña 'Perfiles'." />
+            Proyecciones
+            <InfoTooltip text="Presupuesto para Nuevos Ingresos (Pre-Ocupacional) y Retiros Estimados (Examen de Retiro)." />
           </div>
-          <h2 className="text-3xl font-bold text-slate-800">S/ {calculation.newHiresCost.toLocaleString()}</h2>
+          <h2 className="text-3xl font-bold text-slate-800">S/ {(calculation.newHiresCost + calculation.retirementCost).toLocaleString()}</h2>
+          <div className="flex justify-between text-xs text-slate-400 mt-1">
+             <span>Nuevos: {calculation.newHiresCount}</span>
+             <span>Retiros: {calculation.retirementCount}</span>
+          </div>
         </Card>
       </div>
 
@@ -667,7 +746,6 @@ export default function App() {
            </div>
          </Card>
          
-         {/* NUEVA TARJETA: Programar EMO */}
          <Card className="p-4 flex items-center gap-3 border-l-4 border-l-blue-500">
            <div className="bg-blue-100 p-2 rounded-full text-blue-600"><Calendar size={20} /></div>
            <div className="flex-1">
@@ -701,7 +779,33 @@ export default function App() {
          </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <Card className="p-6 h-80 flex flex-col">
+          <h3 className="text-lg font-bold text-slate-800 mb-4">EMOs a Realizar por Perfil</h3>
+          <div className="flex-1 overflow-auto pr-2 space-y-3">
+            {profiles.map(p => {
+              const stats = calculation.emoCountByProfile[p.name];
+              if (!stats || stats.total === 0) return null;
+              return (
+                <div key={p.id} className="bg-slate-50 p-3 rounded-lg border border-slate-100">
+                   <div className="flex justify-between items-center mb-2">
+                     <span className="font-bold text-slate-700">{p.name}</span>
+                     <span className="bg-blue-100 text-blue-800 text-xs font-bold px-2 py-1 rounded-full">{stats.total} total</span>
+                   </div>
+                   <div className="flex justify-between text-xs text-slate-500">
+                     <span title="Trabajadores actuales que les toca este año">Periódicos: {stats.due}</span>
+                     <span title="Proyección de nuevos ingresos">Nuevos: {stats.new}</span>
+                     <span title="Proyección de ceses">Retiros: {stats.ret}</span>
+                   </div>
+                </div>
+              )
+            })}
+            {Object.values(calculation.emoCountByProfile).every(s => s.total === 0) && (
+                <div className="text-sm text-slate-400 text-center mt-8">No hay EMOs programados</div>
+            )}
+          </div>
+        </Card>
+
         <Card className="p-6 h-80">
           <h3 className="text-lg font-bold text-slate-800 mb-4">Distribución de Costos</h3>
           <ResponsiveContainer width="100%" height="100%">
@@ -739,30 +843,68 @@ export default function App() {
   const renderProfilesView = () => (
     <div className="space-y-6 animate-fade-in">
        <Card className="p-6">
-        <h3 className="text-lg font-bold text-slate-800 mb-4">Perfiles Base</h3>
-        <div className="grid gap-4">
+        <h3 className="text-lg font-bold text-slate-800 mb-4">Perfiles Base (Configuración de Costos)</h3>
+        <p className="text-sm text-slate-500 mb-6">Configura los costos diferenciados para cada tipo de examen y perfil.</p>
+        <div className="grid gap-6">
+          <div className="hidden md:flex font-bold text-xs text-slate-500 uppercase border-b pb-2 gap-4 px-4">
+            <div className="flex-1">Perfil</div>
+            <div className="w-24 text-right">Pre-Ocup.</div>
+            <div className="w-24 text-right">Periódico</div>
+            <div className="w-24 text-right">Retiro</div>
+            <div className="w-32 text-center">Frecuencia (años)</div>
+          </div>
           {profiles.map((profile, index) => (
-            <div key={profile.id} className="flex flex-col md:flex-row items-end gap-4 p-4 border rounded-lg bg-slate-50">
+            <div key={profile.id} className="flex flex-col md:flex-row items-center gap-4 p-4 border rounded-lg bg-slate-50">
               <div className="flex-1 w-full"><Input label="Perfil" value={profile.name} onChange={(e) => {const n = [...profiles]; n[index].name=e.target.value; setProfiles(n)}}/></div>
-              <div className="w-32"><Input label="Costo Base" type="number" value={profile.cost} onChange={(e) => {const n = [...profiles]; n[index].cost=Number(e.target.value); setProfiles(n)}}/></div>
-              <div className="w-48"><Select label="Frecuencia" value={profile.frequency} options={[{value:1, label:'Anual'}, {value:2, label:'Bianual'}]} onChange={(e) => {const n = [...profiles]; n[index].frequency=Number(e.target.value); setProfiles(n)}}/></div>
+              
+              <div className="w-full md:w-24">
+                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Pre-Ocup.</label>
+                <Input type="number" className="text-right" value={profile.costPre} onChange={(e) => {const n = [...profiles]; n[index].costPre=Number(e.target.value); setProfiles(n)}}/>
+              </div>
+              
+              <div className="w-full md:w-24">
+                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Periódico</label>
+                <Input type="number" className="text-right" value={profile.costPer} onChange={(e) => {const n = [...profiles]; n[index].costPer=Number(e.target.value); setProfiles(n)}}/>
+              </div>
+
+              <div className="w-full md:w-24">
+                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Retiro</label>
+                <Input type="number" className="text-right" value={profile.costRet} onChange={(e) => {const n = [...profiles]; n[index].costRet=Number(e.target.value); setProfiles(n)}}/>
+              </div>
+
+              <div className="w-full md:w-32">
+                <label className="block md:hidden text-xs font-bold text-slate-500 mb-1">Frecuencia</label>
+                <Select value={profile.frequency} options={[{value:1, label:'Anual'}, {value:2, label:'Bianual'}]} onChange={(e) => {const n = [...profiles]; n[index].frequency=Number(e.target.value); setProfiles(n)}}/>
+              </div>
             </div>
           ))}
         </div>
       </Card>
+
        <Card className="p-6">
         <h3 className="text-lg font-bold text-slate-800 mb-4">Proyección de Nuevos Ingresos</h3>
-        <p className="text-sm text-slate-500 mb-4">Ingresa la cantidad estimada de personas nuevas por perfil para calcular su impacto presupuestal.</p>
+        <p className="text-sm text-slate-500 mb-4">Ingresa la cantidad estimada de personas nuevas. Se usará automáticamente el costo <strong>Pre-Ocupacional</strong>.</p>
+        
+        {/* NUEVA NOTA ACLARATORIA */}
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 flex gap-3 text-xs text-blue-800">
+          <Info size={16} className="flex-shrink-0 mt-0.5" />
+          <div>
+            <strong>Nota importante:</strong> Este cálculo multiplica la cantidad de personas por el <strong>costo Pre-Ocupacional</strong> del perfil base.
+            Los exámenes de la pestaña "Adicionales" <strong>NO se suman automáticamente aquí</strong> (porque dependen del puesto específico).
+            Si un perfil (ej. Personal 2) siempre requiere adicionales fijos (ej. para conductores), te recomendamos sumar esos costos al precio base Pre-Ocupacional en la tabla de arriba.
+          </div>
+        </div>
+
         <div className="grid gap-4">
            <div className="flex font-bold text-xs text-slate-500 uppercase border-b pb-2">
               <div className="flex-1">Perfil</div>
-              <div className="w-32 text-right">Costo Unitario</div>
+              <div className="w-32 text-right">Costo (Pre)</div>
               <div className="w-32 text-center pl-4">Cantidad Est.</div>
            </div>
            {profiles.map(p => (
              <div key={p.id} className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded">
                 <div className="flex-1 font-medium text-slate-700">{p.name}</div>
-                <div className="w-32 text-right text-sm text-slate-600 font-mono">S/ {p.cost}</div>
+                <div className="w-32 text-right text-sm text-slate-600 font-mono">S/ {p.costPre}</div>
                 <div className="w-32">
                    <Input 
                       type="number" 
@@ -780,6 +922,43 @@ export default function App() {
               <div className="text-right">
                  <div className="text-xl font-bold text-blue-600">S/ {calculation.newHiresCost.toLocaleString()}</div>
                  <div className="text-xs text-slate-500">{calculation.newHiresCount} personas</div>
+              </div>
+           </div>
+        </div>
+      </Card>
+
+      {/* NUEVA TARJETA DE RETIROS */}
+      <Card className="p-6">
+        <h3 className="text-lg font-bold text-slate-800 mb-4">Proyección de Exámenes de Retiro</h3>
+        <p className="text-sm text-slate-500 mb-4">Ingresa la cantidad estimada de renuncias/ceses. Se usará el costo <strong>Retiro</strong>.</p>
+        
+        <div className="grid gap-4">
+           <div className="flex font-bold text-xs text-slate-500 uppercase border-b pb-2">
+              <div className="flex-1">Perfil</div>
+              <div className="w-32 text-right">Costo (Ret)</div>
+              <div className="w-32 text-center pl-4">Cantidad Est.</div>
+           </div>
+           {profiles.map(p => (
+             <div key={p.id} className="flex items-center gap-4 py-2 hover:bg-slate-50 rounded">
+                <div className="flex-1 font-medium text-slate-700">{p.name}</div>
+                <div className="w-32 text-right text-sm text-slate-600 font-mono">S/ {p.costRet}</div>
+                <div className="w-32">
+                   <Input 
+                      type="number" 
+                      min="0"
+                      placeholder="0"
+                      className="text-center"
+                      value={retirements[p.id] || ''}
+                      onChange={(e) => setRetirements({...retirements, [p.id]: Number(e.target.value)})}
+                   />
+                </div>
+             </div>
+           ))}
+           <div className="flex items-center justify-between pt-4 mt-2 border-t border-slate-100">
+              <div className="font-bold text-slate-800">Total Retiros:</div>
+              <div className="text-right">
+                 <div className="text-xl font-bold text-blue-600">S/ {calculation.retirementCost.toLocaleString()}</div>
+                 <div className="text-xs text-slate-500">{calculation.retirementCount} personas</div>
               </div>
            </div>
         </div>
